@@ -84,7 +84,7 @@ export function createDemoBilling(
   // A spread of situations: paying monthly, paying yearly, overdue, trials, a cancellation.
   shops.forEach((shop, i) => {
     const created = new Date(shop.created_at).getTime();
-    const trialEnd = created + 30 * DAY;
+    const trialEnd = created + 5 * DAY;
     const base: Sub = { shop_id: shop.id, plan_id: null, status: "trial", trial_ends_at: day(trialEnd), paid_until: null, price: null, notes: null };
     if (trialEnd > now) {
       subs.set(shop.id, base); // still in the free trial
