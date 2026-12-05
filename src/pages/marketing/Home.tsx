@@ -18,6 +18,15 @@ const ICONS: Record<string, string> = {
   devices: "M3 5h13v9H3zM7 18h5M9.5 14v4M17 9h4v11h-4z",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4",
   clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  percent: "M5 19L19 5M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  clipboard: "M9 3h6v3H9zM7 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-1M9 12l2 2 4-4M9 17h6",
+  scratch: "M5 17h14M6 17l1.5-5h9L18 17M5 17v3h2v-2h10v2h2v-3M9 3l2 3-2 1 2 3",
+  wallet: "M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4zM4 7l11-3v3M16 13.5h.01",
+  bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
+  cart: "M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01",
+  pen: "M3 21h18M5 17l10-10 3 3-10 10H5z",
+  globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  cloud: "M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9zM12 11v5M9.5 13.5L12 11l2.5 2.5",
 };
 function Icon({ name }: { name: string }) {
   return (
@@ -29,17 +38,23 @@ function Icon({ name }: { name: string }) {
 
 const FEATURES = [
   { icon: "bill", title: "Bills", text: "Add parts with quantity and price, labour, painting and washing. Give a discount as an amount or a percentage. The total is worked out for you." },
-  { icon: "wrench", title: "Complaints", text: "Note what the customer reported, the date and who attended them. When a bill covers a complaint, the complaint is marked resolved." },
-  { icon: "car", title: "Vehicle history", text: "See every complaint and bill for a vehicle in date order. Enter a number plate you have seen before and the customer's details fill in." },
-  { icon: "search", title: "Search", text: "Search by customer name, phone number or vehicle number. The results show matching bills, complaints and vehicles." },
-  { icon: "whatsapp", title: "WhatsApp bills", text: "Opens WhatsApp with the customer's number and the bill details filled in. You only press Send. No WhatsApp Business account needed." },
+  { icon: "whatsapp", title: "WhatsApp bills", text: "One tap opens WhatsApp with the customer's number, the bill PDF and the job card. You only press Send. No WhatsApp Business account needed." },
+  { icon: "clipboard", title: "Job cards", text: "When a vehicle comes in, tick the jobs from a bike or car checklist and note the km, documents received, items left inside and any advance paid." },
+  { icon: "scratch", title: "Scratch and dent marks", text: "Tap a drawing of the car from five sides to mark scratches, dents and broken parts. They print on the job card for the customer to sign." },
+  { icon: "wallet", title: "Part payments and credit", text: "Record cash, UPI or card payments as they come. If the customer pays part now, the rest goes on credit with a due date." },
+  { icon: "bell", title: "Credit reminders", text: "The dashboard shows who is overdue or due this week. Send a WhatsApp reminder in one tap, and see everything owed in the credit report." },
+  { icon: "percent", title: "GST invoices", text: "Turn on GST and bills become tax invoices with your GSTIN, HSN codes and CGST and SGST worked out. Prices can include GST or not." },
+  { icon: "cart", title: "Direct sale", text: "Selling parts over the counter? Make a quick bill with no vehicle, no complaint and no labour charge." },
+  { icon: "car", title: "Vehicle history", text: "Find any bill by customer name, phone or number plate, and see every job on a vehicle in date order. A number plate you have seen before fills in the customer." },
+  { icon: "pen", title: "Your logo and signature", text: "Upload your logo and sign with your finger once. They appear on every bill and job card." },
   { icon: "printer", title: "Print and PDF", text: "Print the bill or save it as a PDF, with your workshop's name, address and phone at the top." },
   { icon: "chart", title: "Sales reports", text: "Daily and monthly sales totals, a chart to compare periods, and the work done by each staff member." },
   { icon: "team", title: "Staff logins", text: "Create a login for each staff member. Owners change settings and manage logins. Staff make and send bills." },
-  { icon: "shield", title: "Private data", text: "Each workshop sees only its own customers, bills and reports. The database enforces this, not just the app." },
-  { icon: "devices", title: "Browser, Windows, Android", text: "Sign in with the same account on any device and see the same bills." },
   { icon: "clock", title: "Works offline", text: "No internet? Keep billing. The apps save bills on the device and sync them when the connection is back, with no duplicates." },
-  { icon: "lock", title: "Your own numbering", text: "Bill and complaint numbers start at 1 for your workshop. Set your shop details and billing rules once in Settings." },
+  { icon: "devices", title: "Browser, Windows, Android", text: "Sign in with the same account on any device and see the same bills." },
+  { icon: "globe", title: "Your language", text: "Use the app in English, Malayalam, Hindi, Tamil, Telugu, Marathi, Bengali or Gujarati. Bills for customers stay in English." },
+  { icon: "cloud", title: "Your own backup", text: "Save a backup of your bills and complaints whenever you like. On Android, keep it in your Google Drive." },
+  { icon: "shield", title: "Private data", text: "Each workshop sees only its own customers, bills and reports. The database enforces this, not just the app." },
 ];
 
 const STEPS = [
@@ -77,7 +92,7 @@ export default function Home() {
               <span>bike &amp; car workshops</span>
             </h1>
             <p className="mk-lead">
-              Make a bill in under a minute, send it to the customer on WhatsApp, and look up any vehicle's past work by its number plate. Works in a browser, on Windows and on Android.
+              Make a bill in under a minute and send it with the job card on WhatsApp. Mark scratches when a car comes in, keep track of who still owes you, and look up any vehicle by its number plate. Works offline, on Android, Windows and in a browser.
             </p>
             <div className="mk-cta">
               <Link to="/register" className="mk-btn mk-btn-primary">
@@ -95,10 +110,10 @@ export default function Home() {
 
       <section className="mk-strip">
         <div className="mk-wrap mk-strip-inner">
-          <div><strong>Bills</strong> with parts, labour &amp; discounts</div>
-          <div><strong>WhatsApp</strong> bills in one tap</div>
-          <div><strong>Vehicle history</strong> by number plate</div>
-          <div><strong>Reports</strong> for every day and month</div>
+          <div><strong>Bills</strong> and GST invoices</div>
+          <div><strong>WhatsApp</strong> bill and job card in one tap</div>
+          <div><strong>Job cards</strong> with scratch marks</div>
+          <div><strong>Credit</strong> and payment reminders</div>
         </div>
       </section>
 
@@ -106,7 +121,7 @@ export default function Home() {
         <div className="mk-wrap">
           <p className="mk-eyebrow">Features</p>
           <h2>What Pitshop Plus does</h2>
-          <p className="mk-sub">From the customer's complaint to the final bill, and the sales report at the end of the month.</p>
+          <p className="mk-sub">From the job card when a vehicle comes in to the final bill, the money still owed, and the sales report at the end of the month.</p>
           <div className="mk-grid">
             {FEATURES.map((f) => (
               <article key={f.title} className="mk-card">
