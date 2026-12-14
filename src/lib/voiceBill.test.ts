@@ -125,6 +125,13 @@ describe("parseVoiceBill in Malayalam", () => {
     expect(v.discount).toEqual({ mode: "amount", value: "50" });
   });
 
+  it("reads a bill with English numbers in Malayalam letters", () => {
+    const v = parseVoiceBill("കെ എൽ സെവൻ എ ബി ട്വൽവ് തേർട്ടി ഫോർ ബ്രേക്ക് പാഡ് ഇലവൻ ഫിഫ്റ്റി ലേബർ ഫൈവ് ഹൺഡ്രഡ്");
+    expect(v.vehicleReg).toBe("KL 07 AB 1234");
+    expect(v.items.map((i) => [i.description, i.price])).toEqual([["ബ്രേക്ക് പാഡ്", "1150"]]);
+    expect(v.labour).toBe("500");
+  });
+
   it("drops the case ending from an item name", () => {
     expect(items("ഓയിലിന് 450")).toEqual([["ഓയിൽ", "1", "450"]]);
   });
@@ -193,7 +200,22 @@ describe("speaking into one field", () => {
     expect(spokenNumber("നാനൂറ്റി അമ്പത് രൂപ")).toBe("450");
     expect(spokenNumber("10 percent")).toBe("10");
     expect(spokenNumber("1.5")).toBe("1.5");
-    expect(spokenNumber("nothing")).toBe("");
+    expect(spokenNumber("nothing")).toBe("nothing");
+    expect(spokenNumber("4 50")).toBe("450");
+    expect(spokenNumber("12 500")).toBe("12500");
+    expect(spokenNumber("Rs.500")).toBe("500");
+  });
+
+  it("reads English number words written in Malayalam letters", () => {
+    expect(spokenNumber("ഫോർ ഫിഫ്റ്റി")).toBe("450");
+    expect(spokenNumber("ഫൈവ് ഹൺഡ്രഡ്")).toBe("500");
+    expect(spokenNumber("വൺ തൗസൻഡ് ടു ഹൺഡ്രഡ്")).toBe("1200");
+    expect(spokenNumber("നാനൂറ്റിയമ്പത്")).toBe("450");
+    expect(spokenNumber("ആയിരത്തിയഞ്ഞൂറ്")).toBe("1500");
+    expect(spokenPhone("നൈൻ എയ്റ്റ് സെവൻ സിക്സ് ഫൈവ് ഫോർ ത്രീ ടു വൺ സീറോ")).toBe("98765 43210");
+    expect(spokenPhone("ഡബിൾ നൈൻ ഫോർ സെവൻ സിക്സ് ഫൈവ് ഫോർ ത്രീ ടു വൺ")).toBe("99476 54321");
+    expect(spokenReg("കെ എൽ സീറോ സെവൻ എ ബി വൺ ടു ത്രീ ഫോർ")).toBe("KL 07 AB 1234");
+    expect(spokenReg("കെ എൽ സെവൻ എ ബി ട്വൽവ് തേർട്ടി ഫോർ")).toBe("KL 07 AB 1234");
   });
 
   it("reads phone and vehicle numbers", () => {
