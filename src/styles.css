@@ -4859,3 +4859,73 @@ html:not(:lang(en)) body {
   touch-action: none;
   cursor: crosshair;
 }
+
+/* Bill by voice */
+.voice-start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.voice-start .hint {
+  margin: 0;
+  flex: 1 1 220px;
+}
+.voice-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.voice-mic.listening svg {
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+.voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.voice-card textarea {
+  width: 100%;
+}
+.voice-preview h3 {
+  font-size: 0.95rem;
+  margin: 12px 0 6px;
+}
+.voice-preview dl {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.voice-preview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+}
+.voice-preview dl > div + div {
+  border-top: 1px solid var(--border);
+}
+.voice-preview dt {
+  color: var(--muted);
+}
+.voice-preview dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.voice-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.voice-card .alert {
+  margin: 12px 0 0;
+}

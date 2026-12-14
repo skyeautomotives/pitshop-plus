@@ -23,6 +23,8 @@ import { vehicleExamples } from "../lib/vehicleType";
 import ComplaintPicker from "./ComplaintPicker";
 import { Field, FieldError, MoneyInput, fieldProps } from "./fields";
 import CustomerInputs from "./CustomerInputs";
+import VoiceBill from "./VoiceBill";
+import type { VoiceBill as SpokenBill } from "../lib/voiceBill";
 
 interface Props {
   initial: BillDraft;
@@ -129,6 +131,24 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
     });
   }
 
+  /** Fills the form from a spoken bill. Only what was heard is changed; nothing is saved. */
+  function applyVoice(v: SpokenBill) {
+    setDraft((d) => {
+      const next = { ...d };
+      if (v.customerName) next.customerName = v.customerName;
+      if (v.phone) next.phone = v.phone;
+      // A direct sale without a vehicle has no vehicle field to check.
+      if (v.vehicleReg && !(sale && !initial.vehicleReg)) next.vehicleReg = v.vehicleReg;
+      if (v.items.length)
+        next.items = [...d.items.filter((i) => !isBlankItem(i)), ...v.items.map((i) => newItem(i.description, i.price, i.quantity))];
+      if (v.labour && !sale) next.labour = v.labour;
+      if (v.painting) next.painting = { selected: true, amount: v.painting };
+      if (v.washing) next.washing = { selected: true, amount: v.washing };
+      if (v.discount) next.discount = v.discount;
+      return next;
+    });
+  }
+
   function onPriceKeyDown(e: KeyboardEvent<HTMLInputElement>, index: number) {
     if (e.key !== "Enter") return;
     e.preventDefault();
@@ -171,6 +191,7 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
       <h1>{title}</h1>
       {sale && <p className="hint">{t("billView.directSaleHint")}</p>}
       {banner}
+      {!billId && <VoiceBill onApply={applyVoice} sale={sale} />}
       {errorCount > 0 && (
         <div className="alert alert-error" role="alert">
           {tn("form.fixFields", errorCount)}

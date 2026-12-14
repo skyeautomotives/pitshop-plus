@@ -28,6 +28,7 @@ import {
 } from "./local/model";
 import type { PerformanceComplaint } from "./performance";
 import type { SaleRow } from "./sales";
+import type { KnownItem } from "./voiceBill";
 import { cachedMe } from "./staff";
 import { supabase } from "./supabase";
 import { isNetworkError, notifyDataChanged, refreshCounts, syncNow } from "./sync";
@@ -275,6 +276,18 @@ export async function searchBills(q: string): Promise<BillWithComplaints[]> {
     .sort(byBillDateDesc)
     .slice(0, 100)
     .map((b) => toBillWithComplaints(b, complaints));
+}
+
+/** Items this workshop has billed, with the price from the latest bill. For voice billing. */
+export async function knownItems(): Promise<KnownItem[]> {
+  const bills = (await localDb().bills.toArray()).sort(byBillDateDesc).slice(0, 1000);
+  const seen = new Map<string, KnownItem>();
+  for (const b of bills)
+    for (const i of b.bill_items) {
+      const key = i.description.trim().toLowerCase();
+      if (key && !seen.has(key)) seen.set(key, { description: i.description.trim(), price: String(i.price) });
+    }
+  return [...seen.values()];
 }
 
 export async function countBillsOn(date: string): Promise<number> {
