@@ -133,12 +133,22 @@ const ML_NUMBERS: [string, number][] = (
   ] as [string, number][]
 ).sort((a, b) => b[0].length - a[0].length);
 
+const GLIDE_VOWELS: Record<string, string> = { "ാ": "ആ", "ി": "ഇ", "ീ": "ഈ", "ു": "ഉ", "െ": "എ", "േ": "ഏ", "ൊ": "ഒ", "ോ": "ഓ" };
+
 /** The number parts of a Malayalam word, or null if it isn't a number. */
 function mlNumberParts(word: string): number[] | null {
   const parts: number[] = [];
   let rest = word;
   while (rest) {
-    const hit = ML_NUMBERS.find(([w]) => rest.startsWith(w));
+    let hit = ML_NUMBERS.find(([w]) => rest.startsWith(w));
+    // After a joining "ി" the next number starts with "യ": "നാനൂറ്റിയമ്പത്" = 400 + 50.
+    if (!hit && rest.startsWith("യ") && parts.length) {
+      const after = rest[1] ?? "";
+      const vowel = GLIDE_VOWELS[after];
+      const bare = vowel ? vowel + rest.slice(2) : "അ" + rest.slice(1);
+      const again = ML_NUMBERS.find(([w]) => bare.startsWith(w));
+      if (again) hit = [rest.slice(0, rest.length - (bare.length - again[0].length)), again[1]];
+    }
     if (!hit) return null;
     parts.push(hit[1]);
     rest = rest.slice(hit[0].length);
@@ -146,10 +156,35 @@ function mlNumberParts(word: string): number[] | null {
   return parts.length ? parts : null;
 }
 
+// English number words as Malayalam speech recognition writes them ("ഫോർ ഫിഫ്റ്റി" = four fifty).
+const ML_EN_NUMBERS: Record<string, number> = {
+  "സീറോ": 0, "സിറോ": 0, "വൺ": 1, "വൻ": 1, "ടു": 2, "റ്റു": 2, "ത്രീ": 3, "ഫോർ": 4, "ഫോറ്": 4, "ഫൈവ്": 5,
+  "സിക്സ്": 6, "സെവൻ": 7, "സെവെൻ": 7, "എയ്റ്റ്": 8, "എയിറ്റ്": 8, "എയ്‌റ്റ്": 8, "നൈൻ": 9, "ടെൻ": 10,
+  "ഇലവൻ": 11, "ഇലെവൻ": 11, "ട്വൽവ്": 12, "ട്വെൽവ്": 12, "തേർട്ടീൻ": 13, "തെർട്ടീൻ": 13, "ഫോർട്ടീൻ": 14,
+  "ഫിഫ്റ്റീൻ": 15, "സിക്സ്റ്റീൻ": 16, "സെവന്റീൻ": 17, "എയ്റ്റീൻ": 18, "നൈന്റീൻ": 19, "ട്വന്റി": 20,
+  "ട്വെന്റി": 20, "തേർട്ടി": 30, "തെർട്ടി": 30, "തർട്ടി": 30, "ഫോർട്ടി": 40, "ഫിഫ്റ്റി": 50, "സിക്സ്റ്റി": 60,
+  "സെവന്റി": 70, "എയ്റ്റി": 80, "എയിറ്റി": 80, "നൈന്റി": 90, "ഹൺഡ്രഡ്": 100, "ഹൻഡ്രഡ്": 100,
+  "ഹണ്ട്രഡ്": 100, "ഹൺട്രഡ്": 100, "തൗസൻഡ്": 1000, "തൗസന്റ്": 1000, "തൌസൻഡ്": 1000, "തൗസണ്ട്": 1000,
+  "ലാഖ്": 100000, "ലാക്ക്": 100000,
+};
+const ML_EN_LATIN = Object.entries(ML_EN_NUMBERS).map(([w, v]) => [transliterate(w), v] as const);
+
+/** An English number word in Malayalam letters, allowing for small spelling differences. */
+function mlEnglishNumber(word: string): number | null {
+  if (word in ML_EN_NUMBERS) return ML_EN_NUMBERS[word];
+  const latin = transliterate(word);
+  if (latin.length < 5) return null;
+  const hit = ML_EN_LATIN.find(([w]) => w.length >= 5 && editDistance(latin, w) <= 1);
+  return hit ? hit[1] : null;
+}
+
 /** Number parts of one word (English or Malayalam), or null. */
 function numberParts(word: string): number[] | null {
   if (word in EN_NUMBERS) return [EN_NUMBERS[word]];
-  if (/[ഀ-ൿ]/.test(word)) return mlNumberParts(word);
+  if (/[\u0d00-\u0d7f]/.test(word)) {
+    const en = mlEnglishNumber(word);
+    return en !== null ? [en] : mlNumberParts(word);
+  }
   return null;
 }
 
@@ -260,10 +295,10 @@ function tokenize(text: string, keywords: [string[], Field][] = KEYWORDS): Token
   // "double nine" = "nine nine".
   for (const w of rawTokens(text).flatMap(splitAmountSuffix)) {
     const prev = words[words.length - 1];
-    if (prev && /^(double|triple)$/i.test(prev) && numberParts(lower(w))?.length === 1) {
+    if (prev && /^(double|triple|ഡബിൾ|ട്രിപ്പിൾ|ട്രിപ്പിൽ)$/i.test(prev) && numberParts(lower(w))?.length === 1) {
       words.pop();
       words.push(w, w);
-      if (/^triple$/i.test(prev)) words.push(w);
+      if (/^(triple|ട്രിപ്പിൾ|ട്രിപ്പിൽ)$/i.test(prev)) words.push(w);
     } else words.push(w);
   }
   const out: Token[] = [];
@@ -345,7 +380,8 @@ const ML_LETTERS: Record<string, string> = {
   "എ": "A", "ഏ": "A", "ബി": "B", "സി": "C", "ഡി": "D", "ഇ": "E", "ഈ": "E", "എഫ്": "F", "ജി": "G", "എച്ച്": "H",
   "ഐ": "I", "ജെ": "J", "കെ": "K", "എൽ": "L", "എം": "M", "എൻ": "N", "ഒ": "O", "ഓ": "O", "പി": "P", "ക്യു": "Q",
   "ആർ": "R", "എസ്": "S", "ടി": "T", "യു": "U", "വി": "V", "ഡബ്ല്യു": "W", "എക്സ്": "X", "വൈ": "Y", "ഇസഡ്": "Z",
-  "സെഡ്": "Z", "കെഎൽ": "KL",
+  "സെഡ്": "Z", "കെഎൽ": "KL", "ബീ": "B", "സീ": "C", "ഡീ": "D", "ജീ": "G", "ജേ": "J", "കേ": "K", "പീ": "P",
+  "ക്യൂ": "Q", "ടീ": "T", "യൂ": "U", "വീ": "V", "ഡബ്ല്യൂ": "W", "എക്സ്‌": "X", "എല്": "L", "എൽഎൽ": "LL",
 };
 
 /** The letters and digits a token adds to a vehicle number, or null. */
@@ -832,10 +868,17 @@ export function isEmptyVoiceComplaint(v: VoiceComplaint): boolean {
 
 // ---------- One field at a time ----------
 
-/** A spoken amount or count: "four fifty" -> "450", "നാനൂറ്റി അമ്പത് രൂപ" -> "450". Empty if none. */
+/**
+ * A spoken amount or count: "four fifty" -> "450", "നാനൂറ്റി അമ്പത് രൂപ" -> "450".
+ * If no number is found, what was heard is kept so the person can see and fix it.
+ */
 export function spokenNumber(text: string): string {
-  const n = tokenize(text, []).find((t) => t.kind === "num");
-  return n && n.kind === "num" ? String(n.value) : "";
+  const nums = tokenize(text.replace(/\brs\.?(?=\d)/gi, "rs "), []).filter((t) => t.kind === "num") as Extract<Token, { kind: "num" }>[];
+  if (nums.length === 0) return text.trim();
+  // "4 50" or "12 500" written as separate groups of digits are one number.
+  if (nums.length > 1 && nums.every((n) => !n.spokenDigits && n.digits) && nums.slice(1).every((n) => n.digits.length >= 2))
+    return nums.map((n) => n.digits).join("");
+  return String(nums[0].value);
 }
 
 /** A spoken phone number, as "98765 43210" when it is a mobile number. */
@@ -845,9 +888,8 @@ export function spokenPhone(text: string): string {
     const p = phoneAt(tokens, i, true);
     if (p) return p.phone;
   }
-  return tokens
-    .map((t) => (t.kind === "num" ? t.digits : ""))
-    .join("");
+  const digits = tokens.map((t) => (t.kind === "num" ? t.digits : "")).join("");
+  return digits || text.trim();
 }
 
 /** A spoken vehicle number: "K L seven A B twelve thirty four" -> "KL 07 AB 1234". */
