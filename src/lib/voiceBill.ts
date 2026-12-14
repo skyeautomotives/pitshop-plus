@@ -403,7 +403,7 @@ function phoneAt(tokens: Token[], i: number, afterKeyword: boolean): { phone: st
     s += t.digits;
     const d = s.replace(/^(\+?91|0)(?=\d{10}$)/, "");
     if (d.length === 10 && /^[6-9]/.test(d)) return { phone: `${d.slice(0, 5)} ${d.slice(5)}`, len: j - i + 1 };
-    if (afterKeyword && d.length >= 6 && (j + 1 >= tokens.length || tokens[j + 1].kind !== "num")) return { phone: d, len: j - i + 1 };
+    if (afterKeyword && d.length >= 6 && (j + 1 >= tokens.length || tokens[j + 1].kind !== "num")) return { phone: s, len: j - i + 1 };
     if (s.length > 12) break;
   }
   return null;
@@ -828,4 +828,56 @@ export function parseVoiceComplaint(text: string): VoiceComplaint {
 
 export function isEmptyVoiceComplaint(v: VoiceComplaint): boolean {
   return Object.values(v).every((x) => !x);
+}
+
+// ---------- One field at a time ----------
+
+/** A spoken amount or count: "four fifty" -> "450", "നാനൂറ്റി അമ്പത് രൂപ" -> "450". Empty if none. */
+export function spokenNumber(text: string): string {
+  const n = tokenize(text, []).find((t) => t.kind === "num");
+  return n && n.kind === "num" ? String(n.value) : "";
+}
+
+/** A spoken phone number, as "98765 43210" when it is a mobile number. */
+export function spokenPhone(text: string): string {
+  const tokens = tokenize(text, []);
+  for (let i = 0; i < tokens.length; i++) {
+    const p = phoneAt(tokens, i, true);
+    if (p) return p.phone;
+  }
+  return tokens
+    .map((t) => (t.kind === "num" ? t.digits : ""))
+    .join("");
+}
+
+/** A spoken vehicle number: "K L seven A B twelve thirty four" -> "KL 07 AB 1234". */
+export function spokenReg(text: string): string {
+  const tokens = tokenize(text, []);
+  for (let i = 0; i < tokens.length; i++) {
+    const r = vehicleAt(tokens, i, true);
+    if (r) return r.reg;
+  }
+  return tokens
+    .map((t) => (t.kind === "num" ? t.digits : t.kind === "word" ? (regPiece(t) ?? "") : ""))
+    .join("")
+    .slice(0, 20);
+}
+
+/** Spoken words for a text box, with the first letter in capitals. */
+export function spokenText(text: string): string {
+  const s = text.replace(/\s+/g, " ").trim();
+  return /^[a-z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+/** A spoken name: each word starts with a capital. */
+export function spokenName(text: string): string {
+  return tidyName(text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean));
+}
+
+/** One spoken part line: "2 brake pad 575" -> item, quantity and price. */
+export function spokenItem(text: string, known: KnownItem[] = []): { description: string; quantity?: string; price?: string } {
+  const v = parseVoiceBill(text, known);
+  const item = v.items[0];
+  if (item && v.items.length === 1) return { description: item.description, quantity: item.quantity, price: item.price };
+  return { description: spokenText(text) };
 }

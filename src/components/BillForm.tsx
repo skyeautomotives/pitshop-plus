@@ -24,6 +24,9 @@ import ComplaintPicker from "./ComplaintPicker";
 import { Field, FieldError, MoneyInput, fieldProps } from "./fields";
 import CustomerInputs from "./CustomerInputs";
 import VoiceBill from "./VoiceBill";
+import MicButton, { WithMic } from "./MicButton";
+import { knownItems } from "../lib/api";
+import { spokenItem, spokenNumber, type KnownItem } from "../lib/voiceBill";
 import type { VoiceBill as SpokenBill } from "../lib/voiceBill";
 
 interface Props {
@@ -77,6 +80,17 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  // Items billed before, so a spoken part line uses the workshop's own name and price.
+  const [known, setKnown] = useState<KnownItem[]>([]);
+  useEffect(() => {
+    let live = true;
+    knownItems()
+      .then((k) => live && setKnown(k))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const dirty = JSON.stringify(draft) !== baseline;
   const totals = computeTotals(draft);
@@ -286,20 +300,22 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
                   <label className="sr-only" htmlFor={`f-${descKey}`}>
                     {t("bill.itemDescription", { n: index + 1 })}
                   </label>
-                  <input
-                    {...fieldProps(descKey, shown[descKey])}
-                    type="text"
-                    autoComplete="off"
-                    placeholder={vehicleExamples(settings?.vehicle_type).billItem}
-                    value={item.description}
-                    onChange={(e) => setItem(item.key, { description: e.target.value })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        setFocusKey(qtyKey);
-                      }
-                    }}
-                  />
+                  <WithMic mic={<MicButton label={t("bill.itemDescription", { n: index + 1 })} onHeard={(h) => setItem(item.key, spokenItem(h, known))} />}>
+                    <input
+                      {...fieldProps(descKey, shown[descKey])}
+                      type="text"
+                      autoComplete="off"
+                      placeholder={vehicleExamples(settings?.vehicle_type).billItem}
+                      value={item.description}
+                      onChange={(e) => setItem(item.key, { description: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          setFocusKey(qtyKey);
+                        }
+                      }}
+                    />
+                  </WithMic>
                   <FieldError fieldKey={descKey} error={shown[descKey]} />
                   {draft.gstMode && (
                     <div className="item-gst">
@@ -361,13 +377,15 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
                   <label className="sr-only" htmlFor={`f-${priceKey}`}>
                     {t("bill.itemPrice", { n: index + 1 })}
                   </label>
-                  <MoneyInput
-                    {...fieldProps(priceKey, shown[priceKey])}
-                    invalid={Boolean(shown[priceKey])}
-                    value={item.price}
-                    onChange={(e) => setItem(item.key, { price: e.target.value })}
-                    onKeyDown={(e) => onPriceKeyDown(e, index)}
-                  />
+                  <WithMic mic={<MicButton label={t("bill.itemPrice", { n: index + 1 })} onHeard={(h) => setItem(item.key, { price: spokenNumber(h) })} />}>
+                    <MoneyInput
+                      {...fieldProps(priceKey, shown[priceKey])}
+                      invalid={Boolean(shown[priceKey])}
+                      value={item.price}
+                      onChange={(e) => setItem(item.key, { price: e.target.value })}
+                      onKeyDown={(e) => onPriceKeyDown(e, index)}
+                    />
+                  </WithMic>
                   <FieldError fieldKey={priceKey} error={shown[priceKey]} />
                   {qty !== null && qty !== 100 && item.price.trim() !== "" && (
                     <p className="line-total">= {formatINR(lineTotal(item))}</p>
@@ -429,13 +447,15 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
             error={shown.labour}
             hint={allowZeroLabour ? t("bill.labourZeroHint") : undefined}
           >
-            <MoneyInput
-              {...fieldProps("labour", shown.labour)}
-              invalid={Boolean(shown.labour)}
-              className="money-short"
-              value={draft.labour}
-              onChange={(e) => set("labour", e.target.value)}
-            />
+            <WithMic mic={<MicButton label={t("bill.labourCharge")} onHeard={(h) => set("labour", spokenNumber(h))} />}>
+              <MoneyInput
+                {...fieldProps("labour", shown.labour)}
+                invalid={Boolean(shown.labour)}
+                className="money-short"
+                value={draft.labour}
+                onChange={(e) => set("labour", e.target.value)}
+              />
+            </WithMic>
           </Field>
         )}
         {draft.gstMode && (
@@ -467,13 +487,15 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
               {service.selected && (
                 <div className={`field${shown[field] ? " has-error" : ""}`}>
                   <label htmlFor={`f-${field}`}>{field === "painting" ? t("bill.paintingCharge") : t("bill.washingCharge")}</label>
-                  <MoneyInput
-                    {...fieldProps(field, shown[field])}
-                    invalid={Boolean(shown[field])}
-                    className="money-short"
-                    value={service.amount}
-                    onChange={(e) => setService(field, { amount: e.target.value })}
-                  />
+                  <WithMic mic={<MicButton label={field === "painting" ? t("bill.paintingCharge") : t("bill.washingCharge")} onHeard={(h) => setService(field, { amount: spokenNumber(h) })} />}>
+                    <MoneyInput
+                      {...fieldProps(field, shown[field])}
+                      invalid={Boolean(shown[field])}
+                      className="money-short"
+                      value={service.amount}
+                      onChange={(e) => setService(field, { amount: e.target.value })}
+                    />
+                  </WithMic>
                   <FieldError fieldKey={field} error={shown[field]} />
                 </div>
               )}
@@ -501,27 +523,31 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
             </div>
           </div>
           {draft.discount.mode === "amount" ? (
-            <MoneyInput
-              {...fieldProps("discount", shown.discount)}
-              invalid={Boolean(shown.discount)}
-              className="money-short"
-              placeholder={t("bill.optionalZero")}
-              value={draft.discount.value}
-              onChange={(e) => set("discount", { ...draft.discount, value: e.target.value })}
-            />
-          ) : (
-            <div className={`money-input money-short${shown.discount ? " invalid" : ""}`}>
-              <input
+            <WithMic mic={<MicButton label={t("bill.discount")} onHeard={(h) => set("discount", { ...draft.discount, value: spokenNumber(h) })} />}>
+              <MoneyInput
                 {...fieldProps("discount", shown.discount)}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
+                invalid={Boolean(shown.discount)}
+                className="money-short"
                 placeholder={t("bill.optionalZero")}
                 value={draft.discount.value}
                 onChange={(e) => set("discount", { ...draft.discount, value: e.target.value })}
               />
-              <span aria-hidden="true" className="suffix">%</span>
-            </div>
+            </WithMic>
+          ) : (
+            <WithMic mic={<MicButton label={t("bill.discount")} onHeard={(h) => set("discount", { ...draft.discount, value: spokenNumber(h) })} />}>
+              <div className={`money-input money-short${shown.discount ? " invalid" : ""}`}>
+                <input
+                  {...fieldProps("discount", shown.discount)}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder={t("bill.optionalZero")}
+                  value={draft.discount.value}
+                  onChange={(e) => set("discount", { ...draft.discount, value: e.target.value })}
+                />
+                <span aria-hidden="true" className="suffix">%</span>
+              </div>
+            </WithMic>
           )}
           {draft.discount.mode === "percent" && totals.discount > 0 && (
             <p className="hint">{t("bill.amountOff", { amount: formatINR(totals.discount) })}</p>

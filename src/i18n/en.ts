@@ -186,6 +186,7 @@ const en = {
     complaintExample: "For example: KL 07 AB 1234, Rajesh, 98765 43210, km 12500, brake not working, chain noise, advance 500",
     complaintFill: "Fill the complaint",
     complaintFilled: "Filled from what you said. Tick the jobs, check everything, then save.",
+    speakInto: "Speak {field}",
   },
   bill: {
     unsavedEdit: "Your changes to this bill have not been saved and will be lost.",

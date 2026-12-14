@@ -3,7 +3,8 @@ import { useLang, useT } from "../i18n";
 import { knownItems } from "../lib/api";
 import { formatINR } from "../lib/money";
 import { isAndroidApp } from "../lib/platform";
-import { canListen, listen, type ListenError } from "../lib/speech";
+import { canListen, listen, setVoiceLang, voiceLang, type ListenError, type SpeechLang } from "../lib/speech";
+import { MicIcon } from "./MicButton";
 import {
   isEmptyVoiceBill,
   isEmptyVoiceComplaint,
@@ -14,31 +15,9 @@ import {
   type VoiceComplaint,
 } from "../lib/voiceBill";
 
-const LANG_KEY = "pitstop:voice-lang";
-type SpeechLang = "en-IN" | "ml-IN";
-
-function savedLang(appLang: string): SpeechLang {
-  try {
-    const v = localStorage.getItem(LANG_KEY);
-    if (v === "en-IN" || v === "ml-IN") return v;
-  } catch {
-    /* storage unavailable */
-  }
-  return appLang === "ml" ? "ml-IN" : "en-IN";
-}
-
 function rupees(v: string): string {
   const n = Number(v);
   return Number.isFinite(n) ? formatINR(Math.round(n * 100)) : v;
-}
-
-function MicIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  );
 }
 
 type Props =
@@ -51,7 +30,7 @@ export default function VoiceBill(props: Props) {
   const { t } = useT();
   const [appLang] = useLang();
   const [open, setOpen] = useState(false);
-  const [lang, setLangState] = useState<SpeechLang>(() => savedLang(appLang));
+  const [lang, setLangState] = useState<SpeechLang>(() => voiceLang(appLang));
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<ListenError | null>(null);
@@ -80,11 +59,7 @@ export default function VoiceBill(props: Props) {
   function chooseLang(l: SpeechLang) {
     stopRef.current?.();
     setLangState(l);
-    try {
-      localStorage.setItem(LANG_KEY, l);
-    } catch {
-      /* storage unavailable */
-    }
+    setVoiceLang(l);
   }
 
   function start() {

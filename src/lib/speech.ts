@@ -34,6 +34,28 @@ export function canListen(): boolean {
   return isAndroidApp || ctor() !== null;
 }
 
+const LANG_KEY = "pitstop:voice-lang";
+export type SpeechLang = "en-IN" | "ml-IN";
+
+/** The language the person last chose to speak in, else the app's language. */
+export function voiceLang(appLang: string): SpeechLang {
+  try {
+    const v = localStorage.getItem(LANG_KEY);
+    if (v === "en-IN" || v === "ml-IN") return v;
+  } catch {
+    /* storage unavailable */
+  }
+  return appLang === "ml" ? "ml-IN" : "en-IN";
+}
+
+export function setVoiceLang(l: SpeechLang) {
+  try {
+    localStorage.setItem(LANG_KEY, l);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export type ListenError = "blocked" | "no-speech" | "failed";
 
 export interface ListenOptions {
