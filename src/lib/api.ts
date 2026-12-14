@@ -11,7 +11,8 @@ import { complaintText } from "./jobCard";
 import type { SaveBillPayload } from "./bill";
 import type { ComplaintPayload } from "./complaint";
 import { billMoney, type PaymentInput } from "./payments";
-import type { CreditPatch } from "./credit";
+import { autoCreditDue, type CreditPatch } from "./credit";
+import { todayISO } from "./customer";
 import { getMeta, localDb, localUserId, setMeta, type LocalBill, type LocalComplaint, type OutboxOp } from "./local/db";
 import {
   applyComplaintEdit,
@@ -243,6 +244,42 @@ export async function setBillCredit(billId: string, patch: CreditPatch): Promise
     return;
   }
   await enqueue({ kind: "bill-credit", entityId: billId, payload: patch, createdAt: new Date().toISOString() });
+}
+
+let creditRun: Promise<void> = Promise.resolve();
+
+/**
+ * Bills not fully paid by the end of their day go on credit, due the next day.
+ * A bill is only moved once on this device, so credit cleared by hand stays cleared.
+ * Runs one at a time.
+ */
+export function moveUnpaidBillsToCredit(): Promise<void> {
+  creditRun = creditRun.then(moveToCreditOnce, moveToCreditOnce);
+  return creditRun;
+}
+
+async function moveToCreditOnce(): Promise<void> {
+  if (!localUserId()) return;
+  const [bills, complaints] = await Promise.all([localDb().bills.toArray(), complaintMap()]);
+  const done = new Set((await getMeta<string[]>("autoCredit")) ?? []);
+  const today = todayISO();
+  let changed = false;
+  for (const b of bills) {
+    if (done.has(b.id)) continue;
+    const due = autoCreditDue(toBillWithComplaints(b, complaints), today);
+    if (!due) continue;
+    try {
+      await setBillCredit(b.id, { due_on: due });
+      done.add(b.id);
+      changed = true;
+    } catch {
+      /* tried again after the next sync */
+    }
+  }
+  if (changed) {
+    const ids = new Set(bills.map((b) => b.id));
+    await setMeta("autoCredit", [...done].filter((id) => ids.has(id)));
+  }
 }
 
 export async function getBill(id: string): Promise<BillWithItems | null> {

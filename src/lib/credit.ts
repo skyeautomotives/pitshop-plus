@@ -22,6 +22,35 @@ export const REMIND_WITHIN_DAYS = 7;
 const DAY = 86_400_000;
 const utc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
+/** Unpaid bills dated from this day on move to credit by themselves once their day is over. */
+export const AUTO_CREDIT_FROM = "2026-12-14";
+
+/** The local date (yyyy-mm-dd) of a timestamp. */
+function localDay(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * The due date to give a bill that wasn't fully paid on its day, or null if it stays as it is.
+ * The bill's day is its bill date, or the day it was made if that was later
+ * (a bill typed in the next morning gets that day to be paid).
+ */
+export function autoCreditDue(
+  bill: Pick<BillWithComplaints, "delivered_on" | "date_received" | "created_at" | "credit_due_on" | "grand_total" | "complaints" | "payments">,
+  today: string,
+): string | null {
+  if (bill.credit_due_on) return null;
+  const billDay = bill.delivered_on || bill.date_received;
+  if (!billDay || billDay < AUTO_CREDIT_FROM) return null;
+  const made = bill.created_at ? localDay(bill.created_at) : "";
+  const day = made > billDay ? made : billDay;
+  if (day >= today) return null;
+  if (billMoney(bill.grand_total, bill.complaints ?? [], bill.payments ?? []).balance <= 0) return null;
+  return addDays(day, 1);
+}
+
 /** yyyy-mm-dd plus n days. */
 export function addDays(iso: string, n: number): string {
   return new Date(utc(iso) + n * DAY).toISOString().slice(0, 10);

@@ -141,6 +141,8 @@ async function runOnce() {
     await setMeta("lastSync", now);
     await refreshCounts();
     setState({ phase: state.failed > 0 ? "error" : "idle", lastSync: now, ready: true });
+    // With the latest payments in, move bills left unpaid on an earlier day to credit.
+    if (userId === uid) void import("./api").then((m) => m.moveUnpaidBillsToCredit()).catch(() => {});
   } catch (err) {
     // Signed out (or switched login) while this round was running: nothing left to update.
     if (userId !== uid) return;
