@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchKnownItem, parseVoiceBill, soundKey } from "./voiceBill";
+import { matchKnownItem, parseVoiceBill, parseVoiceComplaint, soundKey } from "./voiceBill";
 
 const items = (text: string) =>
   parseVoiceBill(text).items.map((i) => [i.description, i.quantity, i.price]);
@@ -144,5 +144,33 @@ describe("matching the workshop's own items", () => {
       ["Brake pad", "1200", true],
     ]);
     expect(v.leftover).toEqual(["Headlight"]);
+  });
+});
+
+describe("parseVoiceComplaint", () => {
+  it("reads a spoken complaint", () => {
+    const v = parseVoiceComplaint(
+      "vehicle number KL 07 AB 1234 name Rajesh phone 98765 43210 model Splendor Plus km 12500 brake not working and chain noise advance 500",
+    );
+    expect(v).toEqual({
+      customerName: "Rajesh",
+      phone: "98765 43210",
+      vehicleReg: "KL 07 AB 1234",
+      vehicleName: "Splendor Plus",
+      odometerKm: "12500",
+      advance: "500",
+      description: "Brake not working and chain noise",
+    });
+  });
+
+  it("takes the name after the vehicle number and km said after the number", () => {
+    const v = parseVoiceComplaint("KL 65 F 9087 Jose starting problem 23000 km");
+    expect([v.vehicleReg, v.customerName, v.odometerKm, v.description]).toEqual(["KL 65 F 9087", "Jose", "23000", "Starting problem"]);
+    expect(parseVoiceComplaint("KL 65 F 9087 engine noise").customerName).toBe("");
+  });
+
+  it("reads a Malayalam complaint", () => {
+    const v = parseVoiceComplaint("കെ എൽ 07 എ ബി 1234 പേര് ബിനു ബ്രേക്ക് പിടിക്കുന്നില്ല അഡ്വാൻസ് അഞ്ഞൂറ്");
+    expect([v.vehicleReg, v.customerName, v.advance, v.description]).toEqual(["KL 07 AB 1234", "ബിനു", "500", "ബ്രേക്ക് പിടിക്കുന്നില്ല"]);
   });
 });

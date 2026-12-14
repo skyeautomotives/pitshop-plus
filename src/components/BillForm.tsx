@@ -191,7 +191,7 @@ export default function BillForm({ initial, title, billId, onChange, onSaved, ba
       <h1>{title}</h1>
       {sale && <p className="hint">{t("billView.directSaleHint")}</p>}
       {banner}
-      {!billId && <VoiceBill onApply={applyVoice} sale={sale} />}
+      {!billId && <VoiceBill kind="bill" onApply={applyVoice} sale={sale} />}
       {errorCount > 0 && (
         <div className="alert alert-error" role="alert">
           {tn("form.fixFields", errorCount)}

@@ -174,7 +174,7 @@ function combine(parts: number[]): number {
 
 // ---------- Words with a meaning ----------
 
-type Field = "name" | "phone" | "vehicle" | "labour" | "painting" | "washing" | "discount";
+type Field = "name" | "phone" | "vehicle" | "labour" | "painting" | "washing" | "discount" | "km" | "advance" | "model";
 
 // Literal words (English, and Malayalam as recognisers write them).
 const KEYWORDS: [string[], Field][] = [
@@ -248,7 +248,14 @@ function splitAmountSuffix(w: string): string[] {
   return m ? [m[1], m[2]] : [w];
 }
 
-function tokenize(text: string): Token[] {
+// Extra words for a complaint (job card).
+const COMPLAINT_KEYWORDS: [string[], Field][] = [
+  [["kilometre", "kilometres", "kilometer", "kilometers", "km", "kms", "odometer", "meter reading", "reading", "കിലോമീറ്റർ", "കി.മീ", "ഓടിയത്"], "km"],
+  [["advance", "advance amount", "അഡ്വാൻസ്", "മുൻകൂർ"], "advance"],
+  [["vehicle name", "model", "bike model", "car model", "വണ്ടിയുടെ പേര്", "മോഡൽ"], "model"],
+];
+
+function tokenize(text: string, keywords: [string[], Field][] = KEYWORDS): Token[] {
   const words: string[] = [];
   // "double nine" = "nine nine".
   for (const w of rawTokens(text).flatMap(splitAmountSuffix)) {
@@ -271,7 +278,7 @@ function tokenize(text: string): Token[] {
     }
     // Keywords, longest phrase first.
     let matched: { field: Field; len: number } | null = null;
-    for (const [phrases, field] of KEYWORDS) {
+    for (const [phrases, field] of keywords) {
       for (const p of phrases) {
         const parts = p.split(" ");
         if (parts.length > words.length - i) continue;
@@ -680,4 +687,145 @@ export function parseVoiceBill(text: string, known: KnownItem[] = []): VoiceBill
 /** True when nothing at all was understood. */
 export function isEmptyVoiceBill(v: VoiceBill): boolean {
   return !v.customerName && !v.phone && !v.vehicleReg && v.items.length === 0 && !v.labour && !v.painting && !v.washing && !v.discount;
+}
+
+// ---------- Complaints (job cards) ----------
+
+export interface VoiceComplaint {
+  customerName: string;
+  phone: string;
+  vehicleReg: string;
+  vehicleName: string;
+  odometerKm: string;
+  advance: string;
+  /** Everything else that was said: the problems. */
+  description: string;
+}
+
+const KM_WORDS = new Set(["km", "kms", "kilometre", "kilometres", "kilometer", "kilometers", "കിലോമീറ്റർ"]);
+// Words that start a problem rather than a name.
+const PROBLEM_WORDS = new Set(
+  "problem issue noise sound leak leakage checking check not no starting start pulling vibration smoke heating overheating hard slow full"
+    .split(" ")
+    .map(soundKey),
+);
+
+const isProblemWord = (w: string) => {
+  const k = soundKey(w);
+  return Boolean(k) && (ITEM_WORDS.has(k) || PROBLEM_WORDS.has(k));
+};
+
+export function parseVoiceComplaint(text: string): VoiceComplaint {
+  const own = KEYWORDS.filter(([, f]) => f === "name" || f === "phone" || f === "vehicle");
+  const tokens = tokenize(text, [...own, ...COMPLAINT_KEYWORDS]);
+  const out: VoiceComplaint = { customerName: "", phone: "", vehicleReg: "", vehicleName: "", odometerKm: "", advance: "", description: "" };
+  const parts: string[] = [];
+  let field: Field | null = null;
+  let words: string[] = [];
+  let afterId = false;
+
+  const flush = () => {
+    if (words.length === 0) return;
+    if (field === "name") out.customerName = tidyName(words.slice(0, 4));
+    else if (field === "model") out.vehicleName = tidyName(words.slice(0, 4));
+    else {
+      let run = words;
+      // A name said straight after the vehicle or phone number.
+      if (afterId && !out.customerName && parts.length === 0 && !isProblemWord(run[0])) {
+        const k = run.findIndex(isProblemWord);
+        const cut = k === -1 ? (run.length <= 3 ? run.length : 0) : Math.min(k, 3);
+        if (cut > 0) {
+          out.customerName = tidyName(run.slice(0, cut));
+          run = run.slice(cut);
+        }
+      }
+      if (run.length) parts.push(run.join(" "));
+    }
+    words = [];
+    afterId = false;
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.kind === "sep") {
+      flush();
+      field = null;
+      continue;
+    }
+    if (tok.kind === "key") {
+      flush();
+      field = tok.field;
+      if (field === "km" || field === "advance") {
+        let k = i + 1;
+        while (tokens[k]?.kind === "word" && FILLERS.has(lower((tokens[k] as { text: string }).text))) k++;
+        const n = tokens[k];
+        if (n?.kind === "num") {
+          if (field === "km") out.odometerKm = String(Math.round(n.value));
+          else out.advance = amount(n.value);
+          i = k;
+        }
+        field = null;
+      } else if (["labour", "painting", "washing", "discount"].includes(field)) {
+        // Not part of a complaint: keep the words as said.
+        words.push((tok as { field: string }).field);
+        field = null;
+      }
+      continue;
+    }
+
+    const phone = phoneAt(tokens, i, field === "phone");
+    if (phone && (!out.phone || field === "phone")) {
+      flush();
+      out.phone = phone.phone;
+      i += phone.len - 1;
+      field = null;
+      afterId = true;
+      continue;
+    }
+    const reg = vehicleAt(tokens, i, field === "vehicle");
+    if (reg && (!out.vehicleReg || field === "vehicle") && !(tok.kind === "num" && field !== "vehicle")) {
+      flush();
+      out.vehicleReg = reg.reg;
+      i += reg.len - 1;
+      field = null;
+      afterId = true;
+      continue;
+    }
+    if (field === "phone" || field === "vehicle") field = null;
+
+    if (tok.kind === "num") {
+      const next = tokens[i + 1];
+      if ((next?.kind === "word" && KM_WORDS.has(lower(next.text))) || (next?.kind === "key" && next.field === "km")) {
+        flush();
+        out.odometerKm = String(Math.round(tok.value));
+        i++;
+        continue;
+      }
+      if (field === "name") {
+        flush();
+        field = null;
+      }
+      words.push(tok.text);
+      continue;
+    }
+    if (tok.kind !== "word") continue;
+    if (field === "name") {
+      if (FILLERS.has(lower(tok.text))) continue;
+      // A name is rarely longer than three words; then the problem starts.
+      if (words.length >= 3 || (words.length >= 1 && isProblemWord(tok.text))) {
+        flush();
+        field = null;
+      }
+    }
+    words.push(tok.text);
+  }
+  flush();
+
+  const description = parts.join(", ").replace(/\s+/g, " ").trim();
+  out.description = /^[a-z]/.test(description) ? description[0].toUpperCase() + description.slice(1) : description;
+  return out;
+}
+
+export function isEmptyVoiceComplaint(v: VoiceComplaint): boolean {
+  return Object.values(v).every((x) => !x);
 }

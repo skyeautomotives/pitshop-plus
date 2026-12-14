@@ -12,6 +12,8 @@ import { jobLabel, jobList } from "../lib/jobCard";
 import { vehicleExamples } from "../lib/vehicleType";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import CustomerInputs from "./CustomerInputs";
+import VoiceBill from "./VoiceBill";
+import type { VoiceComplaint } from "../lib/voiceBill";
 import { Field, FieldError, fieldProps, MoneyInput } from "./fields";
 import type { PaymentMethod } from "../lib/types";
 
@@ -74,6 +76,20 @@ export default function ComplaintForm({
   const toggleJob = (id: string, on: boolean) =>
     set({ jobs: on ? [...draft.jobs, id] : draft.jobs.filter((x) => x !== id) });
 
+  /** Fills the form from a spoken complaint. Only what was heard is changed; nothing is saved. */
+  function applyVoice(v: VoiceComplaint) {
+    setDraft((d) => ({
+      ...d,
+      ...(v.customerName && { customerName: v.customerName }),
+      ...(v.phone && { phone: v.phone }),
+      ...(v.vehicleReg && { vehicleReg: v.vehicleReg }),
+      ...(v.vehicleName && { vehicleName: v.vehicleName }),
+      ...(v.odometerKm && { odometerKm: v.odometerKm }),
+      ...(v.advance && { advance: v.advance }),
+      ...(v.description && { description: d.description.trim() ? `${d.description.trim()}. ${v.description}` : v.description }),
+    }));
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (saving) return;
@@ -111,6 +127,8 @@ export default function ComplaintForm({
           {t("complaint.saveFailed", { message: saveError })}
         </div>
       )}
+
+      {!complaintId && <VoiceBill kind="complaint" onApply={applyVoice} />}
 
       <section className="card">
         <h2>{t("form.customerVehicle")}</h2>

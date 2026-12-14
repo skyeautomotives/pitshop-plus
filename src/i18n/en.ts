@@ -180,6 +180,12 @@ const en = {
     blockedApp: "The microphone is not allowed for Pitshop Plus. Allow it in your phone's Settings, Apps, Pitshop Plus, Permissions, or type instead.",
     noSpeech: "Didn't hear anything. Tap to speak and try again.",
     failed: "Voice isn't working in this browser right now. Use the mic on your keyboard, or type.",
+    complaintTitle: "Complaint by voice",
+    complaintStart: "Speak the complaint",
+    complaintIntro: "Say the vehicle number, customer name, phone, km and the problems.",
+    complaintExample: "For example: KL 07 AB 1234, Rajesh, 98765 43210, km 12500, brake not working, chain noise, advance 500",
+    complaintFill: "Fill the complaint",
+    complaintFilled: "Filled from what you said. Tick the jobs, check everything, then save.",
   },
   bill: {
     unsavedEdit: "Your changes to this bill have not been saved and will be lost.",
