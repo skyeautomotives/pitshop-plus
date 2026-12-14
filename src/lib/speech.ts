@@ -1,7 +1,7 @@
-// Speech to text with the browser's own speech recognition (free, no key).
-// Chrome and Edge on the website have it. The Windows and Android apps' web views
-// don't, so there the person speaks with their keyboard's mic instead.
-import { isNativeApp } from "./platform";
+// Speech to text, free and with no key: the browser's own speech recognition on the
+// website (Chrome, Edge), and the phone's speech recognition in the Android app.
+// The Windows app's web view has neither, so there the person uses the keyboard's mic.
+import { isAndroidApp, isNativeApp } from "./platform";
 
 interface RecognitionResult {
   isFinal: boolean;
@@ -31,7 +31,7 @@ function ctor(): RecognitionCtor | null {
 }
 
 export function canListen(): boolean {
-  return ctor() !== null;
+  return isAndroidApp || ctor() !== null;
 }
 
 export type ListenError = "blocked" | "no-speech" | "failed";
@@ -46,7 +46,11 @@ export interface ListenOptions {
 }
 
 /** Starts listening. Returns a function that stops it. */
-export function listen({ lang, onText, onEnd, onError }: ListenOptions): () => void {
+export function listen(opts: ListenOptions): () => void {
+  return isAndroidApp ? listenAndroid(opts) : listenWeb(opts);
+}
+
+function listenWeb({ lang, onText, onEnd, onError }: ListenOptions): () => void {
   const C = ctor();
   if (!C) {
     onError("failed");
@@ -74,4 +78,64 @@ export function listen({ lang, onText, onEnd, onError }: ListenOptions): () => v
     onEnd();
   }
   return () => rec.stop();
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The phone stops listening after each pause, so it is started again until the person
+ * taps stop (or stays quiet twice in a row). Text from each part is joined.
+ */
+function listenAndroid({ lang, onText, onEnd, onError }: ListenOptions): () => void {
+  let stopped = false;
+  let heard = "";
+  let current = "";
+  let quiet = 0;
+  const emit = () => onText([heard, current].filter(Boolean).join(" "));
+
+  void (async () => {
+    let plugin: typeof import("@capacitor-community/speech-recognition").SpeechRecognition | null = null;
+    try {
+      plugin = (await import("@capacitor-community/speech-recognition")).SpeechRecognition;
+      if (!(await plugin.available()).available) throw new Error("unavailable");
+      let perm = await plugin.checkPermissions();
+      if (perm.speechRecognition !== "granted") perm = await plugin.requestPermissions();
+      if (perm.speechRecognition !== "granted") {
+        onError("blocked");
+        return;
+      }
+      await plugin.removeAllListeners();
+      await plugin.addListener("partialResults", (d) => {
+        if (d.matches?.[0]) {
+          current = d.matches[0];
+          emit();
+        }
+      });
+      while (!stopped) {
+        current = "";
+        await plugin.start({ language: lang, partialResults: true, popup: false, maxResults: 1 });
+        await wait(500);
+        while ((await plugin.isListening()).listening) await wait(300);
+        // The final words arrive just after listening stops.
+        await wait(800);
+        if (current.trim()) {
+          heard = [heard, current.trim()].filter(Boolean).join(" ");
+          current = "";
+          quiet = 0;
+        } else if (++quiet >= 2) break;
+      }
+      if (!heard) onError("no-speech");
+    } catch {
+      onError("failed");
+    } finally {
+      await plugin?.removeAllListeners().catch(() => {});
+      onEnd();
+    }
+  })();
+
+  return () => {
+    stopped = true;
+    // stop() never answers on Android, so don't wait for it.
+    void import("@capacitor-community/speech-recognition").then((m) => m.SpeechRecognition.stop()).catch(() => {});
+  };
 }
