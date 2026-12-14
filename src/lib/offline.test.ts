@@ -561,3 +561,36 @@ describe("part payment puts the rest on credit", () => {
     expect(server.bills[0].payments).toHaveLength(1);
   });
 });
+
+describe("bills left unpaid at the end of their day", () => {
+  const day = { date_received: "2026-12-14", delivered_on: "2026-12-14" };
+  const credit = async (id: string) => (await api.getBill(id))?.credit_due_on ?? null;
+  afterEach(() => vi.useRealTimers());
+
+  it("move to credit, due the next day, once the day is over", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T18:00:00"));
+    const id = await api.saveBill(bill(day));
+    await api.moveUnpaidBillsToCredit();
+    expect(await credit(id)).toBeNull();
+    vi.setSystemTime(new Date("2026-12-15T09:00:00"));
+    await api.moveUnpaidBillsToCredit();
+    expect(await credit(id)).toBe("2026-12-15");
+    expect(server.bills[0].credit_due_on).toBe("2026-12-15");
+  });
+
+  it("leave paid bills alone, and don't come back after the credit is cleared", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T09:00:00"));
+    const paid = await api.saveBill(bill(day));
+    await api.addBillPayment(paid, { amount: 1100, method: "cash", paid_on: "2026-12-14", note: null });
+    const unpaid = await api.saveBill(bill(day));
+    vi.setSystemTime(new Date("2026-12-15T09:00:00"));
+    await api.moveUnpaidBillsToCredit();
+    expect(await credit(paid)).toBeNull();
+    expect(await credit(unpaid)).toBe("2026-12-15");
+    await api.setBillCredit(unpaid, { due_on: null });
+    await api.moveUnpaidBillsToCredit();
+    expect(await credit(unpaid)).toBeNull();
+  });
+});

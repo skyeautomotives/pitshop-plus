@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, creditBills, creditDueText, creditTotals, creditReminderLink, creditReminderMessage, creditReminders, creditStatus, daysUntil, validateCredit } from "./credit";
+import { addDays, autoCreditDue, creditBills, creditDueText, creditTotals, creditReminderLink, creditReminderMessage, creditReminders, creditStatus, daysUntil, validateCredit } from "./credit";
 import type { BillWithComplaints } from "./types";
 
 const TODAY = "2026-10-23";
@@ -117,5 +117,40 @@ describe("creditTotals and creditBills", () => {
 
   it("lists every bill on credit with a balance, earliest due first", () => {
     expect(creditBills(bills, TODAY).map((r) => r.bill.id)).toEqual(["late", "today", "soon", "later"]);
+  });
+});
+
+describe("autoCreditDue", () => {
+  const bill = (over: Partial<Parameters<typeof autoCreditDue>[0]> = {}) => ({
+    delivered_on: "2026-12-14",
+    date_received: "2026-12-14",
+    created_at: "2026-12-14T10:00:00",
+    credit_due_on: null,
+    grand_total: 1500,
+    complaints: [],
+    payments: [],
+    ...over,
+  });
+
+  it("moves a bill left unpaid on an earlier day to credit, due the next day", () => {
+    expect(autoCreditDue(bill(), "2026-12-15")).toBe("2026-12-15");
+    expect(autoCreditDue(bill({ delivered_on: "2026-12-20" }), "2026-12-25")).toBe("2026-12-21");
+  });
+
+  it("gives a bill typed in on a later day until the end of that day", () => {
+    expect(autoCreditDue(bill({ created_at: "2026-12-15T09:00:00" }), "2026-12-15")).toBeNull();
+    expect(autoCreditDue(bill({ created_at: "2026-12-15T09:00:00" }), "2026-12-16")).toBe("2026-12-16");
+  });
+
+  it("includes part-paid bills", () => {
+    expect(autoCreditDue(bill({ payments: [{ amount: 500 } as never] }), "2026-12-15")).toBe("2026-12-15");
+  });
+
+  it("leaves bills that are paid, already on credit, from today, or from before the change", () => {
+    expect(autoCreditDue(bill({ payments: [{ amount: 1500 } as never] }), "2026-12-15")).toBeNull();
+    expect(autoCreditDue(bill({ complaints: [{ advance_amount: 1500 } as never] }), "2026-12-15")).toBeNull();
+    expect(autoCreditDue(bill({ credit_due_on: "2026-12-30" }), "2026-12-15")).toBeNull();
+    expect(autoCreditDue(bill(), "2026-12-14")).toBeNull();
+    expect(autoCreditDue(bill({ delivered_on: "2026-12-13", date_received: "2026-12-13" }), "2026-12-15")).toBeNull();
   });
 });
