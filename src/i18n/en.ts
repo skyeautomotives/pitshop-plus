@@ -177,6 +177,7 @@ const en = {
     close: "Close",
     filled: "Filled from what you said. Check everything, then save the bill.",
     blocked: "The microphone is blocked. Allow it in the browser's site settings, or type instead.",
+    blockedApp: "The microphone is not allowed for Pitshop Plus. Allow it in your phone's Settings, Apps, Pitshop Plus, Permissions, or type instead.",
     noSpeech: "Didn't hear anything. Tap to speak and try again.",
     failed: "Voice isn't working in this browser right now. Use the mic on your keyboard, or type.",
   },

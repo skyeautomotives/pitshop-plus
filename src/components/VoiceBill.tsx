@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLang, useT } from "../i18n";
 import { knownItems } from "../lib/api";
 import { formatINR } from "../lib/money";
+import { isAndroidApp } from "../lib/platform";
 import { canListen, listen, type ListenError } from "../lib/speech";
 import { isEmptyVoiceBill, parseVoiceBill, type KnownItem, type VoiceBill as Parsed } from "../lib/voiceBill";
 
@@ -173,7 +174,7 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
       {!supported && <p className="hint">{t("voice.keyboardMic")}</p>}
       {error && (
         <p className="alert alert-error" role="alert">
-          {error === "blocked" ? t("voice.blocked") : error === "no-speech" ? t("voice.noSpeech") : t("voice.failed")}
+          {error === "blocked" ? t(isAndroidApp ? "voice.blockedApp" : "voice.blocked") : error === "no-speech" ? t("voice.noSpeech") : t("voice.failed")}
         </p>
       )}
       <div className="field">
