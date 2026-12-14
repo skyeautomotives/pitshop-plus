@@ -3,42 +3,34 @@ import { useLang, useT } from "../i18n";
 import { knownItems } from "../lib/api";
 import { formatINR } from "../lib/money";
 import { isAndroidApp } from "../lib/platform";
-import { canListen, listen, type ListenError } from "../lib/speech";
-import { isEmptyVoiceBill, parseVoiceBill, type KnownItem, type VoiceBill as Parsed } from "../lib/voiceBill";
-
-const LANG_KEY = "pitstop:voice-lang";
-type SpeechLang = "en-IN" | "ml-IN";
-
-function savedLang(appLang: string): SpeechLang {
-  try {
-    const v = localStorage.getItem(LANG_KEY);
-    if (v === "en-IN" || v === "ml-IN") return v;
-  } catch {
-    /* storage unavailable */
-  }
-  return appLang === "ml" ? "ml-IN" : "en-IN";
-}
+import { canListen, listen, setVoiceLang, voiceLang, type ListenError, type SpeechLang } from "../lib/speech";
+import { MicIcon } from "./MicButton";
+import {
+  isEmptyVoiceBill,
+  isEmptyVoiceComplaint,
+  parseVoiceBill,
+  parseVoiceComplaint,
+  type KnownItem,
+  type VoiceBill as Parsed,
+  type VoiceComplaint,
+} from "../lib/voiceBill";
 
 function rupees(v: string): string {
   const n = Number(v);
   return Number.isFinite(n) ? formatINR(Math.round(n * 100)) : v;
 }
 
-function MicIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  );
-}
+type Props =
+  | { kind: "bill"; sale: boolean; onApply: (v: Parsed) => void }
+  | { kind: "complaint"; onApply: (v: VoiceComplaint) => void };
 
-/** Speak the bill: what was heard is shown, can be corrected, and fills the form only on a tap. */
-export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => void; sale: boolean }) {
+/** Speak a bill or complaint: what was heard is shown, can be corrected, and fills the form only on a tap. */
+export default function VoiceBill(props: Props) {
+  const bill = props.kind === "bill";
   const { t } = useT();
   const [appLang] = useLang();
   const [open, setOpen] = useState(false);
-  const [lang, setLangState] = useState<SpeechLang>(() => savedLang(appLang));
+  const [lang, setLangState] = useState<SpeechLang>(() => voiceLang(appLang));
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<ListenError | null>(null);
@@ -48,7 +40,7 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
   const supported = useMemo(canListen, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !bill) return;
     let live = true;
     knownItems()
       .then((k) => live && setKnown(k))
@@ -56,21 +48,18 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, bill]);
 
   useEffect(() => () => stopRef.current?.(), []);
 
   const parsed = useMemo(() => parseVoiceBill(text, known), [text, known]);
-  const empty = isEmptyVoiceBill(parsed);
+  const complaint = useMemo(() => parseVoiceComplaint(text), [text]);
+  const empty = bill ? isEmptyVoiceBill(parsed) : isEmptyVoiceComplaint(complaint);
 
   function chooseLang(l: SpeechLang) {
     stopRef.current?.();
     setLangState(l);
-    try {
-      localStorage.setItem(LANG_KEY, l);
-    } catch {
-      /* storage unavailable */
-    }
+    setVoiceLang(l);
   }
 
   function start() {
@@ -106,7 +95,8 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
 
   function fill() {
     stop();
-    onApply(parsed);
+    if (props.kind === "bill") props.onApply(parsed);
+    else props.onApply(complaint);
     setText("");
     setOpen(false);
     setDone(true);
@@ -118,13 +108,13 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
         <div className="voice-start">
           <button type="button" className="btn btn-secondary voice-mic" onClick={openPanel}>
             <MicIcon />
-            {t("voice.start")}
+            {t(bill ? "voice.start" : "voice.complaintStart")}
           </button>
-          <p className="hint">{t("voice.intro")}</p>
+          <p className="hint">{t(bill ? "voice.intro" : "voice.complaintIntro")}</p>
         </div>
         {done && (
           <p className="alert alert-info" role="status">
-            {t("voice.filled")}
+            {t(bill ? "voice.filled" : "voice.complaintFilled")}
           </p>
         )}
       </section>
@@ -132,20 +122,27 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
   }
 
   const rows: [string, string][] = [];
-  if (parsed.vehicleReg) rows.push([t("customer.vehicleReg"), parsed.vehicleReg]);
-  if (parsed.customerName) rows.push([t("customer.name"), parsed.customerName]);
-  if (parsed.phone) rows.push([t("customer.phone"), parsed.phone]);
-  for (const i of parsed.items)
+  const who = bill ? parsed : complaint;
+  if (who.vehicleReg) rows.push([t("customer.vehicleReg"), who.vehicleReg]);
+  if (who.customerName) rows.push([t("customer.name"), who.customerName]);
+  if (who.phone) rows.push([t("customer.phone"), who.phone]);
+  if (!bill) {
+    if (complaint.vehicleName) rows.push([t("complaint.vehicleName"), complaint.vehicleName]);
+    if (complaint.odometerKm) rows.push([t("complaint.km"), complaint.odometerKm]);
+    if (complaint.description) rows.push([t("complaint.otherProblems"), complaint.description]);
+    if (complaint.advance) rows.push([t("complaint.advance"), rupees(complaint.advance)]);
+  }
+  if (bill) for (const i of parsed.items)
     rows.push([i.description, `${i.quantity !== "1" ? `${i.quantity} × ` : ""}${rupees(i.price)}${i.known ? ` (${t("voice.known")})` : ""}`]);
-  if (parsed.labour && !sale) rows.push([t("bill.labourCharge"), rupees(parsed.labour)]);
-  if (parsed.painting) rows.push([t("bill.painting"), rupees(parsed.painting)]);
-  if (parsed.washing) rows.push([t("bill.washing"), rupees(parsed.washing)]);
-  if (parsed.discount)
+  if (props.kind === "bill" && parsed.labour && !props.sale) rows.push([t("bill.labourCharge"), rupees(parsed.labour)]);
+  if (bill && parsed.painting) rows.push([t("bill.painting"), rupees(parsed.painting)]);
+  if (bill && parsed.washing) rows.push([t("bill.washing"), rupees(parsed.washing)]);
+  if (bill && parsed.discount)
     rows.push([t("bill.discount"), parsed.discount.mode === "percent" ? `${parsed.discount.value}%` : rupees(parsed.discount.value)]);
 
   return (
-    <section className="card voice-card" aria-label={t("voice.title")}>
-      <h2>{t("voice.title")}</h2>
+    <section className="card voice-card" aria-label={t(bill ? "voice.title" : "voice.complaintTitle")}>
+      <h2>{t(bill ? "voice.title" : "voice.complaintTitle")}</h2>
       <div className="voice-controls">
         <div className="segmented segmented-sm" role="group" aria-label={t("voice.language")}>
           {(
@@ -184,7 +181,7 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
           rows={3}
           value={text}
           lang={lang === "ml-IN" ? "ml" : "en"}
-          placeholder={t("voice.example")}
+          placeholder={t(bill ? "voice.example" : "voice.complaintExample")}
           onChange={(e) => {
             setText(e.target.value);
             setError(null);
@@ -207,10 +204,10 @@ export default function VoiceBill({ onApply, sale }: { onApply: (v: Parsed) => v
             </dl>
           </div>
         ))}
-      {parsed.leftover.length > 0 && <p className="hint">{t("voice.notUnderstood", { words: parsed.leftover.join(", ") })}</p>}
+      {bill && parsed.leftover.length > 0 && <p className="hint">{t("voice.notUnderstood", { words: parsed.leftover.join(", ") })}</p>}
       <div className="voice-actions">
         <button type="button" className="btn btn-primary" onClick={fill} disabled={empty}>
-          {t("voice.fill")}
+          {t(bill ? "voice.fill" : "voice.complaintFill")}
         </button>
         <button type="button" className="btn btn-outline" onClick={close}>
           {t("voice.close")}

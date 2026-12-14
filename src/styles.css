@@ -4929,3 +4929,39 @@ html:not(:lang(en)) body {
 .voice-card .alert {
   margin: 12px 0 0;
 }
+
+/* Mic beside a field */
+.with-mic {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.with-mic > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mic-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-top: 2px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  cursor: pointer;
+}
+.mic-btn:hover {
+  border-color: var(--primary);
+}
+.mic-btn.listening {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+.mic-btn.listening svg {
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}

@@ -12,6 +12,10 @@ import { jobLabel, jobList } from "../lib/jobCard";
 import { vehicleExamples } from "../lib/vehicleType";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import CustomerInputs from "./CustomerInputs";
+import VoiceBill from "./VoiceBill";
+import MicButton, { WithMic } from "./MicButton";
+import { spokenName, spokenNumber, spokenText } from "../lib/voiceBill";
+import type { VoiceComplaint } from "../lib/voiceBill";
 import { Field, FieldError, fieldProps, MoneyInput } from "./fields";
 import type { PaymentMethod } from "../lib/types";
 
@@ -74,6 +78,20 @@ export default function ComplaintForm({
   const toggleJob = (id: string, on: boolean) =>
     set({ jobs: on ? [...draft.jobs, id] : draft.jobs.filter((x) => x !== id) });
 
+  /** Fills the form from a spoken complaint. Only what was heard is changed; nothing is saved. */
+  function applyVoice(v: VoiceComplaint) {
+    setDraft((d) => ({
+      ...d,
+      ...(v.customerName && { customerName: v.customerName }),
+      ...(v.phone && { phone: v.phone }),
+      ...(v.vehicleReg && { vehicleReg: v.vehicleReg }),
+      ...(v.vehicleName && { vehicleName: v.vehicleName }),
+      ...(v.odometerKm && { odometerKm: v.odometerKm }),
+      ...(v.advance && { advance: v.advance }),
+      ...(v.description && { description: d.description.trim() ? `${d.description.trim()}. ${v.description}` : v.description }),
+    }));
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (saving) return;
@@ -112,6 +130,8 @@ export default function ComplaintForm({
         </div>
       )}
 
+      {!complaintId && <VoiceBill kind="complaint" onApply={applyVoice} />}
+
       <section className="card">
         <h2>{t("form.customerVehicle")}</h2>
         <div className="grid">
@@ -123,25 +143,29 @@ export default function ComplaintForm({
         <h2>{t("complaint.vehicleReceived")}</h2>
         <div className="grid">
           <Field fieldKey="vehicleName" label={t("complaint.vehicleName")} error={shown.vehicleName}>
-            <input
-              {...fieldProps("vehicleName", shown.vehicleName)}
-              type="text"
-              placeholder={examples.vehicleName}
-              maxLength={100}
-              value={draft.vehicleName}
-              onChange={(e) => set({ vehicleName: e.target.value })}
-            />
+            <WithMic mic={<MicButton label={t("complaint.vehicleName")} onHeard={(h) => set({ vehicleName: spokenName(h) })} />}>
+              <input
+                {...fieldProps("vehicleName", shown.vehicleName)}
+                type="text"
+                placeholder={examples.vehicleName}
+                maxLength={100}
+                value={draft.vehicleName}
+                onChange={(e) => set({ vehicleName: e.target.value })}
+              />
+            </WithMic>
           </Field>
           <Field fieldKey="odometerKm" label={t("complaint.km")} hint={t("complaint.kmHint")} error={shown.odometerKm}>
-            <input
-              {...fieldProps("odometerKm", shown.odometerKm)}
-              type="text"
-              inputMode="numeric"
-              placeholder="e.g. 12500"
-              autoComplete="off"
-              value={draft.odometerKm}
-              onChange={(e) => set({ odometerKm: e.target.value })}
-            />
+            <WithMic mic={<MicButton label={t("complaint.km")} onHeard={(h) => set({ odometerKm: spokenNumber(h).split(".")[0] })} />}>
+              <input
+                {...fieldProps("odometerKm", shown.odometerKm)}
+                type="text"
+                inputMode="numeric"
+                placeholder="e.g. 12500"
+                autoComplete="off"
+                value={draft.odometerKm}
+                onChange={(e) => set({ odometerKm: e.target.value })}
+              />
+            </WithMic>
           </Field>
         </div>
 
@@ -299,13 +323,15 @@ export default function ComplaintForm({
           )}
         </fieldset>
         <Field fieldKey="description" label={t("complaint.otherProblems")} error={shown.description}>
-          <textarea
-            {...fieldProps("description", shown.description)}
-            rows={3}
-            placeholder={examples.complaint}
-            value={draft.description}
-            onChange={(e) => set({ description: e.target.value })}
-          />
+          <WithMic mic={<MicButton label={t("complaint.otherProblems")} append={draft.description} onHeard={(h) => set({ description: spokenText(h) })} />}>
+            <textarea
+              {...fieldProps("description", shown.description)}
+              rows={3}
+              placeholder={examples.complaint}
+              value={draft.description}
+              onChange={(e) => set({ description: e.target.value })}
+            />
+          </WithMic>
         </Field>
         <div className="grid">
           <Field fieldKey="reportedOn" label={t("complaint.dateReported")} required error={shown.reportedOn}>
@@ -330,21 +356,25 @@ export default function ComplaintForm({
           </div>
         </div>
         <Field fieldKey="notes" label={t("complaint.notes")} error={shown.notes}>
-          <textarea
-            {...fieldProps("notes", shown.notes)}
-            rows={2}
-            value={draft.notes}
-            onChange={(e) => set({ notes: e.target.value })}
-          />
+          <WithMic mic={<MicButton label={t("complaint.notes")} append={draft.notes} onHeard={(h) => set({ notes: spokenText(h) })} />}>
+            <textarea
+              {...fieldProps("notes", shown.notes)}
+              rows={2}
+              value={draft.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+            />
+          </WithMic>
         </Field>
         <div className="grid">
           <Field fieldKey="advance" label={t("complaint.advance")} hint={t("complaint.advanceHint")} error={shown.advance}>
-            <MoneyInput
-              {...fieldProps("advance", shown.advance)}
-              invalid={!!shown.advance}
-              value={draft.advance}
-              onChange={(e) => set({ advance: e.target.value })}
-            />
+            <WithMic mic={<MicButton label={t("complaint.advance")} onHeard={(h) => set({ advance: spokenNumber(h) })} />}>
+              <MoneyInput
+                {...fieldProps("advance", shown.advance)}
+                invalid={!!shown.advance}
+                value={draft.advance}
+                onChange={(e) => set({ advance: e.target.value })}
+              />
+            </WithMic>
           </Field>
           {draft.advance.trim() !== "" && (
             <Field fieldKey="advanceMethod" label={t("complaint.paidBy")} required>

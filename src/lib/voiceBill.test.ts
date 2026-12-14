@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { matchKnownItem, parseVoiceBill, soundKey } from "./voiceBill";
+import {
+  matchKnownItem,
+  parseVoiceBill,
+  parseVoiceComplaint,
+  soundKey,
+  spokenItem,
+  spokenName,
+  spokenNumber,
+  spokenPhone,
+  spokenReg,
+  spokenText,
+} from "./voiceBill";
 
 const items = (text: string) =>
   parseVoiceBill(text).items.map((i) => [i.description, i.quantity, i.price]);
@@ -144,5 +155,61 @@ describe("matching the workshop's own items", () => {
       ["Brake pad", "1200", true],
     ]);
     expect(v.leftover).toEqual(["Headlight"]);
+  });
+});
+
+describe("parseVoiceComplaint", () => {
+  it("reads a spoken complaint", () => {
+    const v = parseVoiceComplaint(
+      "vehicle number KL 07 AB 1234 name Rajesh phone 98765 43210 model Splendor Plus km 12500 brake not working and chain noise advance 500",
+    );
+    expect(v).toEqual({
+      customerName: "Rajesh",
+      phone: "98765 43210",
+      vehicleReg: "KL 07 AB 1234",
+      vehicleName: "Splendor Plus",
+      odometerKm: "12500",
+      advance: "500",
+      description: "Brake not working and chain noise",
+    });
+  });
+
+  it("takes the name after the vehicle number and km said after the number", () => {
+    const v = parseVoiceComplaint("KL 65 F 9087 Jose starting problem 23000 km");
+    expect([v.vehicleReg, v.customerName, v.odometerKm, v.description]).toEqual(["KL 65 F 9087", "Jose", "23000", "Starting problem"]);
+    expect(parseVoiceComplaint("KL 65 F 9087 engine noise").customerName).toBe("");
+  });
+
+  it("reads a Malayalam complaint", () => {
+    const v = parseVoiceComplaint("കെ എൽ 07 എ ബി 1234 പേര് ബിനു ബ്രേക്ക് പിടിക്കുന്നില്ല അഡ്വാൻസ് അഞ്ഞൂറ്");
+    expect([v.vehicleReg, v.customerName, v.advance, v.description]).toEqual(["KL 07 AB 1234", "ബിനു", "500", "ബ്രേക്ക് പിടിക്കുന്നില്ല"]);
+  });
+});
+
+describe("speaking into one field", () => {
+  it("reads amounts", () => {
+    expect(spokenNumber("four fifty")).toBe("450");
+    expect(spokenNumber("₹1,150 rupees")).toBe("1150");
+    expect(spokenNumber("നാനൂറ്റി അമ്പത് രൂപ")).toBe("450");
+    expect(spokenNumber("10 percent")).toBe("10");
+    expect(spokenNumber("1.5")).toBe("1.5");
+    expect(spokenNumber("nothing")).toBe("");
+  });
+
+  it("reads phone and vehicle numbers", () => {
+    expect(spokenPhone("nine eight seven six five four three two one zero")).toBe("98765 43210");
+    expect(spokenPhone("0484 2345678")).toBe("04842345678");
+    expect(spokenReg("K L seven A B twelve thirty four")).toBe("KL 07 AB 1234");
+    expect(spokenReg("കെ എൽ 07 എ ബി 1234")).toBe("KL 07 AB 1234");
+  });
+
+  it("tidies names and text", () => {
+    expect(spokenName("rajesh kumar")).toBe("Rajesh Kumar");
+    expect(spokenText("near  st marys church")).toBe("Near st marys church");
+  });
+
+  it("reads a whole part line", () => {
+    expect(spokenItem("2 brake pad 575")).toEqual({ description: "Brake pad", quantity: "2", price: "575" });
+    expect(spokenItem("front mudguard")).toEqual({ description: "Front mudguard" });
   });
 });
