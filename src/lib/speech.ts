@@ -30,7 +30,11 @@ function ctor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/** Voice is switched off in the app for now. Set to true to bring the mics back. */
+export const VOICE_ENABLED = false;
+
 export function canListen(): boolean {
+  if (!VOICE_ENABLED) return false;
   return isAndroidApp || ctor() !== null;
 }
 
