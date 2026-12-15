@@ -1,7 +1,9 @@
-// Speech to text, free and with no key: the browser's own speech recognition on the
-// website (Chrome, Edge), and the phone's speech recognition in the Android app.
-// The Windows app's web view has neither, so there the person uses the keyboard's mic.
+// Speech to text. When OpenAI speech is turned on (the server has an OpenAI key), the app
+// records what is said and the server turns it into text, on the website and both apps.
+// Otherwise it uses the browser's own speech recognition on the website (Chrome, Edge) and
+// the phone's speech recognition in the Android app; the Windows app then has the keyboard's mic.
 import { isAndroidApp, isNativeApp } from "./platform";
+import { supabase } from "./supabase";
 
 interface RecognitionResult {
   isFinal: boolean;
@@ -30,8 +32,45 @@ function ctor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function canRecord(): boolean {
+  return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
+}
+
+// Whether OpenAI speech is on: asked once, then remembered for this run of the app.
+let cloud: boolean | null = null;
+let cloudCheck: Promise<boolean> | null = null;
+const cloudListeners = new Set<() => void>();
+
+/** Asks the server once whether OpenAI speech is on. */
+export function checkCloudSpeech(): Promise<boolean> {
+  if (!cloudCheck) {
+    cloudCheck = (async () => {
+      try {
+        if (!canRecord()) return false;
+        const { data, error } = await supabase.functions.invoke("transcribe", { body: { check: true } });
+        return !error && (data as { enabled?: boolean } | null)?.enabled === true;
+      } catch {
+        return false;
+      }
+    })().then((on) => {
+      cloud = on;
+      cloudListeners.forEach((f) => f());
+      // Ask again next time if it was off, in case it is turned on later.
+      if (!on) cloudCheck = null;
+      return on;
+    });
+  }
+  return cloudCheck;
+}
+
+/** Calls `f` when the answer to "is OpenAI speech on" arrives. */
+export function onCloudSpeech(f: () => void): () => void {
+  cloudListeners.add(f);
+  return () => cloudListeners.delete(f);
+}
+
 export function canListen(): boolean {
-  return isAndroidApp || ctor() !== null;
+  return cloud === true || isAndroidApp || ctor() !== null;
 }
 
 const LANG_KEY = "pitstop:voice-lang";
@@ -65,11 +104,117 @@ export interface ListenOptions {
   onText: (text: string) => void;
   onEnd: () => void;
   onError: (e: ListenError) => void;
+  /** Called when the recording is done and is being turned into text. */
+  onWorking?: () => void;
 }
 
 /** Starts listening. Returns a function that stops it. */
 export function listen(opts: ListenOptions): () => void {
+  if (cloud === true) return listenCloud(opts);
   return isAndroidApp ? listenAndroid(opts) : listenWeb(opts);
+}
+
+/** How long a quiet spell ends the recording, and the longest recording. */
+const PAUSE_MS = 2500;
+const NOTHING_MS = 8000;
+const MAX_MS = 90_000;
+
+/**
+ * Records until the person stops speaking (or taps stop), then sends the recording to the
+ * server, which turns it into text with OpenAI.
+ */
+function listenCloud({ lang, onText, onEnd, onError, onWorking }: ListenOptions): () => void {
+  let stopped = false;
+  let finish: () => void = () => {
+    stopped = true;
+  };
+
+  void (async () => {
+    let stream: MediaStream | null = null;
+    let audio: AudioContext | null = null;
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch (e) {
+        onError((e as { name?: string })?.name === "NotAllowedError" ? "blocked" : "failed");
+        return;
+      }
+      if (stopped) return;
+
+      const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported?.(t));
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      const done = new Promise<void>((r) => (rec.onstop = () => r()));
+      rec.start(250);
+
+      // Stop after a quiet spell. The shop may be noisy, so "quiet" is measured
+      // against the quietest sound heard so far, not a fixed level.
+      let spoke = false;
+      try {
+        audio = new AudioContext();
+        const meter = audio.createAnalyser();
+        meter.fftSize = 1024;
+        audio.createMediaStreamSource(stream).connect(meter);
+        const buf = new Float32Array(meter.fftSize);
+        const started = Date.now();
+        let floor = Infinity;
+        let peak = 0;
+        let lastLoud = started;
+        const timer = window.setInterval(() => {
+          meter.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (const v of buf) sum += v * v;
+          const level = Math.sqrt(sum / buf.length);
+          floor = Math.min(floor * 1.002 + 1e-6, Math.max(level, 1e-4));
+          peak = Math.max(peak, level);
+          const now = Date.now();
+          // Speech is well above the background; it may start the moment the mic opens.
+          spoke = peak > floor * 3 + 0.01;
+          if (level >= floor + (peak - floor) * 0.2) lastLoud = now;
+          if ((spoke && now - lastLoud > PAUSE_MS) || (!spoke && now - started > NOTHING_MS) || now - started > MAX_MS) finish();
+        }, 100);
+        void done.then(() => clearInterval(timer));
+      } catch {
+        // No sound meter: the person taps stop, or it ends at the longest time.
+        spoke = true;
+        const t = window.setTimeout(() => finish(), MAX_MS);
+        void done.then(() => clearTimeout(t));
+      }
+
+      finish = () => {
+        stopped = true;
+        if (rec.state !== "inactive") rec.stop();
+      };
+      if (stopped) finish();
+      await done;
+      stream.getTracks().forEach((t) => t.stop());
+
+      const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" });
+      if (!spoke || blob.size < 2000) {
+        onError("no-speech");
+        return;
+      }
+      onWorking?.();
+      const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+      const form = new FormData();
+      form.append("audio", new File([blob], `speech.${ext}`, { type: blob.type }));
+      form.append("lang", lang.startsWith("ml") ? "ml" : "en");
+      const { data, error } = await supabase.functions.invoke("transcribe", { body: form });
+      const text = String((data as { text?: string } | null)?.text ?? "").trim();
+      if (error) onError("failed");
+      else if (!text) onError("no-speech");
+      else onText(text);
+    } catch {
+      onError("failed");
+    } finally {
+      stream?.getTracks().forEach((t) => t.stop());
+      void audio?.close().catch(() => {});
+      onEnd();
+    }
+  })();
+
+  return () => finish();
 }
 
 function listenWeb({ lang, onText, onEnd, onError }: ListenOptions): () => void {

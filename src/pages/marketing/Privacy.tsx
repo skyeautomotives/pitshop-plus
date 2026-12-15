@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { usePageTitle } from "../../lib/usePageTitle";
 import Site, { CONTACT_EMAIL } from "./Site";
 
-const UPDATED = "16 October 2026";
+const UPDATED = "15 December 2026";
 
 /** Public Privacy Policy page. */
 export default function Privacy() {
@@ -63,8 +63,8 @@ export default function Privacy() {
             </li>
             <li>
               We use service providers that host and run parts of Pitshop Plus for us, such as Supabase (database and
-              sign-in) and Google (email and file storage). They may only use the information to provide their service
-              to us.
+              sign-in), Google (email and file storage) and OpenAI (turning speech into text when you use the mic). They
+              may only use the information to provide their service to us.
             </li>
             <li>We may share information when the law requires it, for example on a valid request from the authorities.</li>
           </ul>

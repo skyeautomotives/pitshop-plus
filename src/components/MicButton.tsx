@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang, useT } from "../i18n";
 import { isAndroidApp } from "../lib/platform";
-import { canListen, listen, voiceLang } from "../lib/speech";
+import { canListen, checkCloudSpeech, listen, onCloudSpeech, voiceLang } from "../lib/speech";
 
 export function MicIcon({ size = 22 }: { size?: number }) {
   return (
@@ -10,6 +10,19 @@ export function MicIcon({ size = 22 }: { size?: number }) {
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </svg>
   );
+}
+
+/** Whether voice can be used here; becomes true once OpenAI speech is found to be on. */
+export function useCanListen(): boolean {
+  const [can, setCan] = useState(canListen);
+  useEffect(() => {
+    const off = onCloudSpeech(() => setCan(canListen()));
+    void checkCloudSpeech();
+    return () => {
+      off();
+    };
+  }, []);
+  return can;
 }
 
 // Only one field listens at a time.
@@ -24,6 +37,8 @@ export default function MicButton({ label, onHeard, append }: { label: string; o
   const { t } = useT();
   const [appLang] = useLang();
   const [listening, setListening] = useState(false);
+  const [working, setWorking] = useState(false);
+  const can = useCanListen();
   const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(
@@ -36,7 +51,7 @@ export default function MicButton({ label, onHeard, append }: { label: string; o
     [],
   );
 
-  if (!canListen()) return null;
+  if (!can) return null;
 
   function start() {
     stopActive?.();
@@ -45,8 +60,10 @@ export default function MicButton({ label, onHeard, append }: { label: string; o
     const stop = listen({
       lang: voiceLang(appLang),
       onText: (heard) => onHeard(base ? `${base}${/[.,;!?]$/.test(base) ? "" : ","} ${heard}` : heard),
+      onWorking: () => setWorking(true),
       onEnd: () => {
         setListening(false);
+        setWorking(false);
         if (stopActive === stop) stopActive = null;
         stopRef.current = null;
       },
@@ -64,8 +81,8 @@ export default function MicButton({ label, onHeard, append }: { label: string; o
       type="button"
       className={`mic-btn${listening ? " listening" : ""}`}
       aria-pressed={listening}
-      aria-label={listening ? t("voice.listening") : t("voice.speakInto", { field: label })}
-      title={listening ? t("voice.listening") : t("voice.speakInto", { field: label })}
+      aria-label={working ? t("voice.working") : listening ? t("voice.listening") : t("voice.speakInto", { field: label })}
+      title={working ? t("voice.working") : listening ? t("voice.listening") : t("voice.speakInto", { field: label })}
       onClick={() => (listening ? stopRef.current?.() : start())}
     >
       <MicIcon size={18} />

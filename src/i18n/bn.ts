@@ -169,6 +169,7 @@ const bn: Translation = {
     language: "আপনি কোন ভাষায় বলবেন",
     tapToSpeak: "বলতে ট্যাপ করুন",
     listening: "শুনছি... থামাতে ট্যাপ করুন",
+    working: "আপনার কথা লেখা হচ্ছে...",
     keyboardMic: "নিচের বাক্সে ট্যাপ করে কিবোর্ডের মাইক দিয়ে বলুন। Windows-এ Windows কী + H চাপুন।",
     heard: "যা শোনা গেছে (ঠিক করতে পারেন)",
     willFill: "এগুলো ভরা হবে",

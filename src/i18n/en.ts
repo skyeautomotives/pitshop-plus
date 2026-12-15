@@ -167,6 +167,7 @@ const en = {
     language: "Language you speak",
     tapToSpeak: "Tap to speak",
     listening: "Listening... tap to stop",
+    working: "Writing what you said...",
     keyboardMic: "Tap the box below and use the mic on your keyboard to speak. On Windows, press the Windows key + H.",
     heard: "What was heard (you can correct it)",
     willFill: "This will be filled in",

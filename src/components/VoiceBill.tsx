@@ -3,8 +3,8 @@ import { useLang, useT } from "../i18n";
 import { knownItems } from "../lib/api";
 import { formatINR } from "../lib/money";
 import { isAndroidApp } from "../lib/platform";
-import { canListen, listen, setVoiceLang, voiceLang, type ListenError, type SpeechLang } from "../lib/speech";
-import { MicIcon } from "./MicButton";
+import { listen, setVoiceLang, voiceLang, type ListenError, type SpeechLang } from "../lib/speech";
+import { MicIcon, useCanListen } from "./MicButton";
 import {
   isEmptyVoiceBill,
   isEmptyVoiceComplaint,
@@ -37,7 +37,8 @@ export default function VoiceBill(props: Props) {
   const [done, setDone] = useState(false);
   const [known, setKnown] = useState<KnownItem[]>([]);
   const stopRef = useRef<(() => void) | null>(null);
-  const supported = useMemo(canListen, []);
+  const supported = useCanListen();
+  const [working, setWorking] = useState(false);
 
   useEffect(() => {
     if (!open || !bill) return;
@@ -70,8 +71,10 @@ export default function VoiceBill(props: Props) {
     stopRef.current = listen({
       lang,
       onText: (heard) => setText(before ? `${before} ${heard}` : heard),
+      onWorking: () => setWorking(true),
       onEnd: () => {
         setListening(false);
+        setWorking(false);
         stopRef.current = null;
       },
       onError: setError,
@@ -164,7 +167,7 @@ export default function VoiceBill(props: Props) {
             onClick={listening ? stop : start}
           >
             <MicIcon />
-            {listening ? t("voice.listening") : t("voice.tapToSpeak")}
+            {working ? t("voice.working") : listening ? t("voice.listening") : t("voice.tapToSpeak")}
           </button>
         )}
       </div>
