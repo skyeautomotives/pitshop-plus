@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang, useT } from "../i18n";
 import { isAndroidApp } from "../lib/platform";
-import { canListen, listen, voiceLang } from "../lib/speech";
+import { VOICE_ENABLED, canListen, listen, voiceLang } from "../lib/speech";
 
 export function MicIcon({ size = 22 }: { size?: number }) {
   return (
@@ -75,6 +75,7 @@ export default function MicButton({ label, onHeard, append }: { label: string; o
 
 /** A field's input with a mic beside it. */
 export function WithMic({ children, mic }: { children: ReactNode; mic: ReactNode }) {
+  if (!VOICE_ENABLED) return <>{children}</>;
   return (
     <div className="with-mic">
       {children}

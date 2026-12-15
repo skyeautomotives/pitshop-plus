@@ -3,7 +3,7 @@ import { useLang, useT } from "../i18n";
 import { knownItems } from "../lib/api";
 import { formatINR } from "../lib/money";
 import { isAndroidApp } from "../lib/platform";
-import { canListen, listen, setVoiceLang, voiceLang, type ListenError, type SpeechLang } from "../lib/speech";
+import { VOICE_ENABLED, canListen, listen, setVoiceLang, voiceLang, type ListenError, type SpeechLang } from "../lib/speech";
 import { MicIcon } from "./MicButton";
 import {
   isEmptyVoiceBill,
@@ -26,6 +26,10 @@ type Props =
 
 /** Speak a bill or complaint: what was heard is shown, can be corrected, and fills the form only on a tap. */
 export default function VoiceBill(props: Props) {
+  return VOICE_ENABLED ? <VoicePanel {...props} /> : null;
+}
+
+function VoicePanel(props: Props) {
   const bill = props.kind === "bill";
   const { t } = useT();
   const [appLang] = useLang();
